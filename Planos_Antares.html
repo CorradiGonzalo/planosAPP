@@ -2267,6 +2267,7 @@ function lateral(k){
  if(!xf&&prod)fy+=7;
  s+=DH('lm',xM,Y+rm,xE,Y+rm,base+fy,com(val('LM')),'LM');fy+=8;
  s+=DH('lt',X,Y,xE,Y+rm,base+fy,com(val('LT')),'LT');
+ AL={X,Y,yv:Math.min(150,Math.max(140,base+fy+30)),pasos:r.slice(0,-1).map((ri,i)=>({x:seg[i][1],r:ri,largo:g.Sm(i)*k,alto:r[i+1]-ri}))};
  // ángulo de punta: arco por delante de la punta, sobre la prolongación de los filos
  const a2=num('AP')/2,ra=n==3?45:34;
  s+=DA('ap',[X,Y],180-a2,180+a2,ra,[X-ra,Y+1],com(val('AP'))+'°','AP',{fondo:1,fcf:S.geo.AP});
@@ -2278,7 +2279,7 @@ function lateral(k){
  // referencia A y conicidad
  if(Object.values(S.geo).some(Boolean)&&prod){const o=O('datum'),xa=Math.min(Math.max((xM+xE)/2+o[0],xM+2),xE-2),yb=Math.min(Y-rm-6+o[1],Y-rm-4);
   s+=GD('datum',`<path d="M${xa-1.5} ${Y-rm}h3l-1.5 -2.4z"/>`+L(xa,Y-rm-2.4,xa,yb,.13)+`<rect x="${xa-2.5}" y="${yb-5}" width="5" height="5" fill="none" stroke="#000" stroke-width=".13"/>`+T(xa,yb-1.3,'A',3.2))}
- if(val('CONIC')&&prod)s+=G('conic',T(X+tip+4,Y-rmax-12,com(val('CONIC')),3.2,'start'));
+ if(val('CONIC')&&prod)s+=G('conic',T(X+tip+58,Y-rmax-8,com(val('CONIC')),3.2,'start'));
  if(S.ver_.seccion&&prod){const x=X+(xC-X)*.75,h=radio(x)+4;s+=G('corte',[-1,1].map(z=>L(x,Y+z*h,x,Y+z*(h+4),.7)+L(x,Y+z*(h+4),x+4,Y+z*(h+4),.13)+F(x+4,Y+z*(h+4),0)+T(x+3,Y+z*(h+4)+(z<0?-1:4),'A',3.5,'middle',1)).join(''))}
  (pts[hl]||[]).forEach(p=>s+=`<circle class="hl" cx="${p[0]}" cy="${p[1]}" r="1.3" fill="#c8102e"/>`);
  return s;
@@ -2306,7 +2307,7 @@ function ranuras(cx,cy,R,g,sef){ // dos canales en vista frontal, con o sin achi
 }
 const angAch=()=>Math.min(Math.max(num('ACA')||30,10),60);
 function frontal(){
- const g=geometria(),cx=72,cy=146,R=21,k=2*R/g.ds[0];
+ const g=geometria(),cx=72,cy=171,R=21,k=2*R/g.ds[0];
  const sef=Math.min(Math.max(num('SEF')*k/2,1),R*.3);
  let s=C(cx,cy,R)+L(cx-R-4,cy,cx+R+4,cy,.1,'stroke-dasharray="6 1 1 1"')+L(cx,cy-R-4,cx,cy+R+4,.1,'stroke-dasharray="6 1 1 1"')+ranuras(cx,cy,R,g,sef);
  const lead=(a,r,tx,ty,t,key)=>{s+=LD('v_'+key,...pol(cx,cy,r,a),tx,ty,t,key)};
@@ -2328,32 +2329,43 @@ function frontal(){
   if(num('ANG'))s+=LD('ang',h[0][0],h[0][1],cx-R-7,cy+R*.55+11,'Agujeros a '+com(val('ANG'))+'° del filo','ANG');}
  return G('vf',s);
 }
-// ángulos de filo: la referencia es la prolongación del filo de punta
-function pulir(){
- const V=[148,159],base=180+num('AP')/2,a1=num('PA1'),a2=num('PA2'),b1=base+(a1||8),b2=base+(a2||20);
- const at=(ang,r)=>pol(...V,r,ang);
- const perfil=`M${V}L${at(b2,19)}Q${at(b2+9,23)} ${at(b2+13,17)}T${at(b2+30,15)}Z`;
- let rayas='';for(let i=-40;i<40;i+=1.6)rayas+=L(V[0]+i,V[1]+2,V[0]+i+32,V[1]-30,.1);
- let s=`<defs><clipPath id="cf"><path d="${perfil}"/></clipPath></defs><g clip-path="url(#cf)">${rayas}</g>`+PA(perfil,.25);
- s+=L(...V,...at(base,34),.18);
- const cota=(b,r,k)=>{if(!num(k))return;const p=at(base,r);s+=DA(k,V,base,b,r,[p[0]-2,p[1]],com(val(k))+'°',k,{a:'end'})};
- cota(b1,22,'PA1');cota(b2,30,'PA2');
- if(num('PW'))s+=T(V[0]-9,V[1]-6,'Pulir',3.6,'end',1)+T(V[0]-9,V[1]-1.5,'Filo',3.6,'end',1)+TV(V[0]+7,V[1]+1,com(val('PW')),'PW',{a:'start'});
- return G('pulir',s);
+// Detalles abatidos: cada uno va sobre la prolongación del filo que secciona, girado como ese filo.
+// Al arrastrarlo solo desliza por esa línea de proyección (como una vista alineada de SolidWorks).
+let AL={pasos:[],yd:110};
+function alineado(id,desde,ang,dist){ // vértice del detalle sobre la línea que sale de 'desde' con ángulo 'ang'
+ const u=[Math.cos(rad_(ang)),Math.sin(rad_(ang))],o=O(id),d=Math.max(8,dist+o[0]*u[0]+o[1]*u[1]);
+ const V=[desde[0]+u[0]*d,desde[1]+u[1]*d];
+ return {V,linea:L(...desde,...V,.1,'stroke-dasharray="6 1 1 1"')};
 }
-// ángulo de caída de cada escalón: se mide desde la vertical
+// ref: hacia dónde apunta la línea de 0° (de vuelta al filo); m: +1 gira en sentido horario, -1 espejado
+function perfilFilo(id,V,ref,m,ang,largo){
+ const at=(a,r)=>pol(...V,r,a),b=ref+m*ang,f=largo/19;
+ const perfil=`M${V}L${at(b,19*f)}Q${at(b+m*9,23*f)} ${at(b+m*13,17*f)}T${at(b+m*30,15*f)}Z`;
+ let rayas='';for(let j=-50;j<30;j+=1.6)rayas+=L(V[0]+j,V[1]+26,V[0]+j+52,V[1]-26,.1);
+ return `<defs><clipPath id="${id}"><path d="${perfil}"/></clipPath></defs><g clip-path="url(#${id})">${rayas}</g>`+PA(perfil,.25)+L(...V,...at(ref,largo+15),.18);
+}
+function cotaFilo(k,V,ref,m,a,r){
+ if(!num(k))return '';const p=pol(...V,r,ref);
+ return DA(k,V,m>0?ref:ref-a,m>0?ref+a:ref,r,[p[0]-2,p[1]],com(val(k))+'°',k,{a:'end'});
+}
+function pulir(){
+ const med=Math.min(Math.max(num('AP')/2,30),85),ang=med; // prolongación del filo de punta inferior
+ const {V,linea}=alineado('pulir',[AL.X,AL.Y],ang,(AL.yv-AL.Y)/Math.sin(rad_(ang)));
+ const ref=180+ang,a1=num('PA1'),a2=num('PA2');
+ let s=linea+perfilFilo('cf',V,ref,1,a2||20,19)+cotaFilo('PA1',V,ref,1,a1,22)+cotaFilo('PA2',V,ref,1,a2,30);
+ if(num('PW'))s+=T(V[0]-9,V[1]-6,'Pulir',3.6,'end',1)+T(V[0]-9,V[1]-1.5,'Filo',3.6,'end',1)+TV(V[0]+7,V[1]+1,com(val('PW')),'PW',{a:'start'});
+ return GD('pulir',s);
+}
+// caída de cada escalón: el 1º abate hacia abajo y el 2º hacia arriba, cada uno sobre su filo
 function caida(i){
- const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2');if(!a1&&!a2)return '';
- const V=[i==1?240:267,156],b=-90-Math.max(a1,a2),at=(ang,r)=>pol(...V,r,ang);
- const perfil=`M${V}L${at(b,13)}Q${at(b-9,17)} ${at(b-14,12)}T${at(b-34,9)}Z`;
- let rayas='';for(let j=-36;j<30;j+=1.6)rayas+=L(V[0]+j,V[1]+2,V[0]+j+26,V[1]-24,.1);
- let s=`<defs><clipPath id="c${id}"><path d="${perfil}"/></clipPath></defs><g clip-path="url(#c${id})">${rayas}</g>`+PA(perfil,.25);
- s+=L(...V,...at(-90,26),.18);
- const cota=(a,r,k)=>{if(!a)return;const p=at(-90-a,r);s+=DA(k,V,-90-a,-90,r,[p[0]-2,p[1]],com(val(k))+'°',k,{a:'end'})};
- cota(a1,17,id+'A1');cota(a2,25,id+'A2');
- if(num(id+'W'))s+=LD(id+'w',...at(b,7),V[0]+2.5,V[1]-7,'Ancho '+com(val(id+'W')),id+'W');
- s+=T(V[0]-4,V[1]+6,'Sección escalón '+i,2.7,'middle',1);
- return GD('caida'+i,s).replace('<g class="drag" data-id="caida'+i+'">',`<g class="drag" data-id="caida${i}" transform="translate(${O('caida'+i)})">`);
+ const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2'),p=AL.pasos[i-1];if((!a1&&!a2)||!p)return '';
+ const abajo=i==1,m=abajo?1:-1,ang=Math.atan2(p.alto,p.largo)*180/Math.PI;
+ const desde=[p.x,AL.Y+m*p.r],dist=(abajo?AL.yv+8-desde[1]:desde[1]-27)/Math.sin(rad_(ang));
+ const {V,linea}=alineado('caida'+i,desde,m*ang,dist),ref=180+m*ang;
+ let s=linea+perfilFilo('c'+id,V,ref,m,Math.max(a1,a2),13)+cotaFilo(id+'A1',V,ref,m,a1,17)+cotaFilo(id+'A2',V,ref,m,a2,25);
+ if(num(id+'W'))s+=LD(id+'w',...pol(...V,7,ref+m*Math.max(a1,a2)),V[0]+3,V[1]-m*7,'Ancho '+com(val(id+'W')),id+'W');
+ s+=T(V[0]+2,V[1]+(abajo?6:-4),'Sección escalón '+i,2.7,'start',1);
+ return GD('caida'+i,s);
 }
 function achique(){ // detalle X
  const x=206,y=138,R=14,a=angAch(),sn=Math.sin(rad_(a)),co=Math.cos(rad_(a)),h=2,pa=1.2,rf=3.5;
@@ -2409,7 +2421,7 @@ function render(){
  let s=`<svg viewBox="0 0 297 210" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="297" height="210" fill="#fff"/>`+rotulo(k);
  if(listo){
   s+=lateral(k);
-  if(p){const v=S.ver_;if(v.frente)s+=frontal();if(v.pulir)s+=pulir();for(let i=1;i<=S.esc;i++)s+=caida(i);if(v.achique)s+=achique();if(v.seccion)s+=seccion();if(v.abertura)s+=abertura();
+  if(p){const v=S.ver_;if(v.frente)s+=frontal();for(let i=1;i<=S.esc;i++)s+=caida(i);if(v.pulir)s+=pulir();if(v.achique)s+=achique();if(v.seccion)s+=seccion();if(v.abertura)s+=abertura();
    if(Object.values(S.insp).some(Boolean))s+=G('insp',T(252,164,'(*) COTAS DE INSPECCIÓN',4.2,'middle',1))}
  }else{
   const m=falta.length?['Para dibujar faltan:',...falta.map(f=>f[1])]:['Revisá las medidas:',...err];
