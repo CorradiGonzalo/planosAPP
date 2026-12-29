@@ -2335,7 +2335,7 @@ let AL={pasos:[],yd:110};
 function alineado(id,desde,ang,dist){ // vértice del detalle sobre la línea que sale de 'desde' con ángulo 'ang'
  const u=[Math.cos(rad_(ang)),Math.sin(rad_(ang))],o=O(id),d=Math.max(8,dist+o[0]*u[0]+o[1]*u[1]);
  const V=[desde[0]+u[0]*d,desde[1]+u[1]*d];
- return {V,linea:L(...desde,...V,.1,'stroke-dasharray="6 1 1 1"')};
+ return {V};
 }
 // ref: hacia dónde apunta la línea de 0° (de vuelta al filo); m: +1 gira en sentido horario, -1 espejado
 function perfilFilo(id,V,ref,m,ang,largo){
@@ -2350,9 +2350,9 @@ function cotaFilo(k,V,ref,m,a,r){
 }
 function pulir(){
  const med=Math.min(Math.max(num('AP')/2,30),85),ang=med; // prolongación del filo de punta inferior
- const {V,linea}=alineado('pulir',[AL.X,AL.Y],ang,(AL.yv-AL.Y)/Math.sin(rad_(ang)));
+ const {V}=alineado('pulir',[AL.X,AL.Y],ang,(AL.yv-AL.Y)/Math.sin(rad_(ang)));
  const ref=180+ang,a1=num('PA1'),a2=num('PA2');
- let s=linea+perfilFilo('cf',V,ref,1,a2||20,19)+cotaFilo('PA1',V,ref,1,a1,22)+cotaFilo('PA2',V,ref,1,a2,30);
+ let s=perfilFilo('cf',V,ref,1,a2||20,19)+cotaFilo('PA1',V,ref,1,a1,22)+cotaFilo('PA2',V,ref,1,a2,30);
  if(num('PW'))s+=T(V[0]-9,V[1]-6,'Pulir',3.6,'end',1)+T(V[0]-9,V[1]-1.5,'Filo',3.6,'end',1)+TV(V[0]+7,V[1]+1,com(val('PW')),'PW',{a:'start'});
  return GD('pulir',s);
 }
@@ -2361,8 +2361,8 @@ function caida(i){
  const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2'),p=AL.pasos[i-1];if((!a1&&!a2)||!p)return '';
  const abajo=i==1,m=abajo?1:-1,ang=Math.atan2(p.alto,p.largo)*180/Math.PI;
  const desde=[p.x,AL.Y+m*p.r],dist=(abajo?AL.yv+8-desde[1]:desde[1]-27)/Math.sin(rad_(ang));
- const {V,linea}=alineado('caida'+i,desde,m*ang,dist),ref=180+m*ang;
- let s=linea+perfilFilo('c'+id,V,ref,m,Math.max(a1,a2),13)+cotaFilo(id+'A1',V,ref,m,a1,17)+cotaFilo(id+'A2',V,ref,m,a2,25);
+ const {V}=alineado('caida'+i,desde,m*ang,dist),ref=180+m*ang;
+ let s=perfilFilo('c'+id,V,ref,m,Math.max(a1,a2),13)+cotaFilo(id+'A1',V,ref,m,a1,17)+cotaFilo(id+'A2',V,ref,m,a2,25);
  if(num(id+'W'))s+=LD(id+'w',...pol(...V,7,ref+m*Math.max(a1,a2)),V[0]+3,V[1]-m*7,'Ancho '+com(val(id+'W')),id+'W');
  s+=T(V[0]+2,V[1]+(abajo?6:-4),'Sección escalón '+i,2.7,'start',1);
  return GD('caida'+i,s);
