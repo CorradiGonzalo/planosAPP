@@ -2048,6 +2048,24 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const rad_=a=>a*Math.PI/180,tg=a=>Math.tan(rad_(a));
 const diamKeys=()=>S.esc==0?['D1']:S.esc==1?['D1','D3']:['D1','D2','D3'];
 
+/* ---------- ajustes DIN ISO 286 (valores en micrones, hasta 250 mm) ---------- */
+const TOPES=[3,6,10,18,30,50,80,120,180,250];
+const IT={4:[3,4,4,5,6,7,8,10,12,14],5:[4,5,6,8,9,11,13,15,18,20],6:[6,8,9,11,13,16,19,22,25,29],7:[10,12,15,18,21,25,30,35,40,46],8:[14,18,22,27,33,39,46,54,63,72],9:[25,30,36,43,52,62,74,87,100,115],10:[40,48,58,70,84,100,120,140,160,185],11:[60,75,90,110,130,160,190,220,250,290],12:[100,120,150,180,210,250,300,350,400,460]};
+const ES={d:[-20,-30,-40,-50,-65,-80,-100,-120,-145,-170],e:[-14,-20,-25,-32,-40,-50,-60,-72,-85,-100],f:[-6,-10,-13,-16,-20,-25,-30,-36,-43,-50],g:[-2,-4,-5,-6,-7,-9,-10,-12,-14,-15],h:[0,0,0,0,0,0,0,0,0,0]};
+const EI={k:[0,1,1,1,2,2,2,3,3,4],m:[2,4,6,7,8,9,11,13,15,17],n:[4,8,10,12,15,17,20,23,27,31],p:[6,12,15,18,22,26,32,37,43,50]};
+function ajuste(k){ // {s,i} en mm, o null si no se reconoce
+ const m=((S.tol[k]||{}).f||'').trim().match(/^(js|JS|[defghkmnpDEFGH])\s*(\d{1,2})$/),d=num(k);
+ if(!m||!d)return null;
+ const l=m[1],g=+m[2],i=TOPES.findIndex(t=>d<=t);if(i<0||!IT[g])return null;
+ const t=IT[g][i];let sup,inf;
+ if(l=='js'||l=='JS'){sup=t/2;inf=-t/2}
+ else if(l in ES){sup=ES[l][i];inf=sup-t}
+ else if(l in EI){inf=l=='k'&&(g<4||g>7)?0:EI[l][i];sup=inf+t}
+ else{inf=-ES[l.toLowerCase()][i]+0;sup=inf+t}
+ const f=v=>v===0?'0':(v>0?'+':'')+String(v/1000).replace('.',',');
+ return {s:f(sup),i:f(inf)};
+}
+
 /* ---------- datos necesarios y controles ---------- */
 function faltantes(){
  const f=[['D1','Ø 1'],['AP','Ángulo de punta'],['LC','Largo de canal'],['LM','Largo de mango'],['LT','Largo total']];
@@ -2084,6 +2102,7 @@ function fila(k,t,o={}){
  const q=S.tol[k]||{},ti=(c,ph)=>`<input data-t="${k}.${c}" value="${esc(q[c]||'')}" placeholder="${ph}">`;
  let h=`<div class="fila" data-hl="${k}"><label>${t}<input data-k="${k}" class="${req(k)}" value="${esc(val(k))}"></label>`;
  h+=`<div class="tol ${o.fit?'con':''}">${o.fit?ti('f','ajuste'):''}${ti('s','tol. sup +')}${ti('i','tol. inf −')}</div>`;
+ if(o.fit)h+=`<div class="nota" data-aj="${k}" style="margin:3px 0 0"></div>`;
  const sel=(i,ops)=>`<select data-r="${k}.${i}">${ops.map(([v,n])=>`<option value="${v}" ${S.ref_[k][i]==v?'selected':''}>${n}</option>`).join('')}</select>`;
  if(o.desde){h+=`<div class="ref">Desde ${sel(0,[['pun','Vértice de la punta'],['esq','Fin del ángulo de punta']])}`;
   if(o.desde=='esc')h+=`Hasta ${sel(1,[['ini','Abajo del ángulo de escalón'],['fin','Arriba del ángulo de escalón']])}`;h+='</div>'}
@@ -2124,6 +2143,9 @@ function panel(){
 function avisos(){
  const a=$('avisos');if(!a)return;
  a.innerHTML=(paso==3?errores():[]).map(esc).join('<br>');
+  document.querySelectorAll('#paso [data-aj]').forEach(n=>{const k=n.dataset.aj,aj=ajuste(k),f=((S.tol[k]||{}).f||'').trim();
+  ['s','i'].forEach(c=>{const el=document.querySelector(`#paso [data-t="${k}.${c}"]`);el.disabled=!!aj;el.value=aj?aj[c]:((S.tol[k]||{})[c]||'')});
+  n.textContent=aj?`${f} para Ø${com(val(k))}: ${aj.s} / ${aj.i} mm (DIN ISO 286)`:f&&num(k)?`No tengo tabla para "${f}": cargá la tolerancia a mano.`:''});
  document.querySelectorAll('#paso input[data-k]').forEach(i=>i.classList.toggle('falta',!!req(i.dataset.k)));
 }
 
@@ -2136,31 +2158,59 @@ const C=(x,y,r,w=.3,x_='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" st
 const T=(x,y,t,s=3.5,a='middle',b,r)=>`<text x="${x}" y="${y}" font-size="${s}" text-anchor="${a}" font-family="${FONT}" ${b?'font-weight="700"':''} ${r?`transform="rotate(${r} ${x} ${y})"`:''}>${esc(t)}</text>`;
 const F=(x,y,a)=>`<path d="M0 0L-2.4 .42L-2.4 -.42Z" transform="translate(${x} ${y}) rotate(${a})"/>`;
 function TV(x,y,t,k,o={}){ // texto de cota con ajuste, tolerancias y marca de inspección
- const q=S.tol[k]||{},sg=v=>{v=com(v||'0').trim();return /^[+\-±]/.test(v)||/^0$/.test(v)?v:'+'+v};
- let base=t+(q.f?' '+q.f:''),extra='';const a=com(q.s||'').trim(),b=com(q.i||'').trim();
+ const q=S.tol[k]||{},aj=ajuste(k);
+ const sg=(v,neg)=>{v=com(v||'0').trim();return /^[+\-±]/.test(v)||/^0([,.]0*)?$/.test(v)?v:(neg?'-':'+')+v};
+ let base=t+(q.f?' '+q.f:''),extra='';
+ const rs=aj?aj.s:com(q.s||'').trim(),ri=aj?aj.i:com(q.i||'').trim();
+ const a=rs?sg(rs):'',b=ri?sg(ri,true):'';
  if(a&&b&&b.replace(/^-/,'')===a.replace(/^\+/,'')&&b[0]=='-')extra=`<tspan font-size="2.6"> ±${esc(a.replace(/^\+/,''))}</tspan>`;
- else if(a||b){const u=sg(a),d=sg(b);extra=`<tspan font-size="2.1" dx=".6" dy="-1.5">${esc(u)}</tspan><tspan font-size="2.1" dx="-${(u.length*1.17).toFixed(2)}" dy="2.1">${esc(d)}</tspan>`}
+ else if(a||b){const u=a||'0',d=b||'0';extra=`<tspan font-size="2.1" dx=".6" dy="-1.5">${esc(u)}</tspan><tspan font-size="2.1" dx="-${(u.length*1.17).toFixed(2)}" dy="2.1">${esc(d)}</tspan>`}
  if(S.insp[k])extra+=`<tspan dy="${a||b?-.6:0}"> (*)</tspan>`;
  return `<text x="${x}" y="${y}" font-size="3.5" text-anchor="${o.a||'middle'}" font-family="${FONT}" ${o.r?`transform="rotate(${o.r} ${x} ${y})"`:''}>${esc(base)}${extra}</text>`;
 }
 const FCF=(x,y,sym,v)=>`<g stroke="#000" stroke-width=".13" fill="none"><rect x="${x}" y="${y}" width="15" height="4"/><path d="M${x+4} ${y}v4M${x+11.5} ${y}v4"/>${sym=='c'?`<circle cx="${x+2}" cy="${y+2}" r="1.3"/><circle cx="${x+2}" cy="${y+2}" r=".65"/>`:`<path d="M${x+1} ${y+3.2}L${x+3} ${y+.8}m-1.2 .3l1.2 -.3l-.2 1.2"/>`}</g>`+T(x+7.75,y+3,com(v),2.5)+T(x+13.25,y+3,'A',2.5);
 const G=(id,c)=>{const o=S.off[hoja+id]||[0,0];return `<g class="drag" data-id="${id}" transform="translate(${o[0]} ${o[1]})">${c}</g>`};
-// cota horizontal entre (x1,y1) y (x2,y2) con línea de cota en y
-function DH(id,x1,y1,x2,y2,y,t,k){
- let s=L(x1,y1,x1,y+1.5,.13)+L(x2,y2,x2,y+1.5,.13);
- if(x2-x1>9)s+=L(x1,y,x2,y,.13)+F(x1,y,180)+F(x2,y,0)+TV((x1+x2)/2,y-1,t,k);
- else s+=L(x1-4,y,x2+4,y,.13)+F(x1,y,0)+F(x2,y,180)+TV(x2+5,y-1,t,k,{a:'start'});
- return G(id,s);
+// Cotas asociativas: el punto medido queda fijo; al arrastrar solo se mueven la línea de cota y el texto.
+const O=id=>S.off[hoja+id]||[0,0];
+const GD=(id,c)=>`<g class="drag" data-id="${id}">${c}</g>`;
+const semi=(t,k)=>((t+((S.tol[k]||{}).f||'')).length*.95)+((S.tol[k]||{}).s||(S.tol[k]||{}).i||ajuste(k)?4:1);
+function DH(id,x1,y1,x2,y2,y,t,k,izq){
+ const o=O(id),yy=y+o[1],h=semi(t,k),ext=(x,y0)=>L(x,y0,x,yy+(yy<y0?-1.5:1.5),.13);
+ let s=ext(x1,y1)+ext(x2,y2);
+ if(x2-x1>9){const tx=(x1+x2)/2+o[0];
+  s+=L(Math.min(x1,tx-h),yy,Math.max(x2,tx+h),yy,.13)+F(x1,yy,180)+F(x2,yy,0)+TV(tx,yy-1,t,k);
+ }else{const tx=(izq?x1-5:x2+5)+o[0],der=tx>=(x1+x2)/2;
+  s+=L(Math.min(x1-4,der?x1:tx-2*h),yy,Math.max(x2+4,der?tx+2*h:x2),yy,.13)+F(x1,yy,0)+F(x2,yy,180)+TV(tx,yy-1,t,k,{a:der?'start':'end'});
+ }
+ return GD(id,s);
 }
-// cota de diámetro vertical en x, centrada en cy, saliendo desde xr
 function DV(id,x,cy,r,xr,t,k){
- let s=L(xr,cy-r,x+(x>xr?1.5:-1.5),cy-r,.13)+L(xr,cy+r,x+(x>xr?1.5:-1.5),cy+r,.13);
- let ty=cy;
- if(2*r>13)s+=L(x,cy-r,x,cy+r,.13)+F(x,cy-r,-90)+F(x,cy+r,90);
- else{s+=L(x,cy-r-14,x,cy+r+4,.13)+F(x,cy-r,90)+F(x,cy+r,-90);ty=cy-r-9}
- s+=TV(x-1.5,ty,t,k,{r:-90});
- if(S.geo[k])s+=`<g transform="rotate(-90 ${x} ${ty})">${FCF(x-7.5,ty+.6,'c',S.geo[k])}</g>`;
- return G(id,s);
+ const o=O(id),xx=x+o[0],h=semi(t,k),ancho=2*r>13,ty=(ancho?cy:cy-r-9)+o[1],g=xx>xr?1.5:-1.5;
+ let s=L(xr,cy-r,xx+g,cy-r,.13)+L(xr,cy+r,xx+g,cy+r,.13);
+ const fuera=!ancho||ty<cy-r||ty>cy+r;
+ s+=L(xx,Math.min(cy-r-(ancho?0:4),fuera?ty-h:cy),xx,Math.max(cy+r+(ancho?0:4),fuera?ty+h:cy),.13);
+ s+=ancho?F(xx,cy-r,-90)+F(xx,cy+r,90):F(xx,cy-r,90)+F(xx,cy+r,-90);
+ s+=TV(xx-1.5,ty,t,k,{r:-90});
+ if(S.geo[k])s+=`<g transform="rotate(-90 ${xx} ${ty})">${FCF(xx-7.5,ty+.6,'c',S.geo[k])}</g>`;
+ return GD(id,s);
+}
+// llamada: la flecha queda en (ax,ay) y se arrastra el texto
+function LD(id,ax,ay,tx,ty,t,k){
+ const o=O(id);tx+=o[0];ty+=o[1];const der=tx>=ax;
+ return GD(id,L(ax,ay,tx,ty,.13)+F(ax,ay,Math.atan2(ay-ty,ax-tx)*180/Math.PI)+TV(tx+(der?1:-1),ty+1,t,k,{a:der?'start':'end'}));
+}
+// cota angular de vértice V entre a0 y a1: el vértice y los lados quedan fijos; al arrastrar cambia el radio
+function DA(id,V,a0,a1,r,def,t,k,o2={}){
+ const o=O(id),P=[def[0]+o[0],def[1]+o[1]],dist=p=>Math.hypot(p[0]-V[0],p[1]-V[1]);
+ const rr=Math.max(6,r+dist(P)-dist(def));
+ const arco=(u,v)=>PA(`M${pol(...V,rr,u)}A${rr} ${rr} 0 ${v-u>180?1:0} 1 ${pol(...V,rr,v)}`,.13);
+ let s=L(...V,...pol(...V,rr+3,a0),.13)+L(...V,...pol(...V,rr+3,a1),.13)+arco(a0,a1)+F(...pol(...V,rr,a0),a0-90)+F(...pol(...V,rr,a1),a1+90);
+ if(o[0]||o[1]){const th=Math.atan2(P[1]-V[1],P[0]-V[0])*180/Math.PI,m=(a0+a1)/2,d=((th-m+540)%360)-180,h=(a1-a0)/2;
+  if(d>h)s+=arco(a1,m+d);else if(d<-h)s+=arco(m+d,a0)}
+ if(o2.fondo)s+=`<rect x="${P[0]-7}" y="${P[1]-4}" width="14" height="5" fill="#fff"/>`;
+ s+=TV(P[0],P[1],t,k,{a:o2.a||'middle'});
+ if(o2.fcf)s+=FCF(P[0]-7.5,P[1]+2,'o',o2.fcf);
+ return GD(id,s);
 }
 
 /* ---------- vista lateral ---------- */
@@ -2181,7 +2231,6 @@ function lateral(k){
  cont.slice(1,ch?-1:-1).forEach(p=>s+=L(p[0],p[1],p[0],2*Y-p[1],.18));
  const radio=x=>{if(x<X+tip)return r[0]*(x-X)/tip;const q=seg.find(z=>x<=z[1]);if(q&&x>=q[0])return q[2];
   const i=seg.findIndex((z,i)=>i<n-1&&x>z[1]&&x<seg[i+1][0]);return i>=0?r[i]+(r[i+1]-r[i])*(x-seg[i][1])/(seg[i+1][0]-seg[i][1]):rm};
- const destEn=x=>{const i=seg.findIndex(z=>x>=z[0]&&x<=z[1]);return i>=0&&S.dest[i]};
  if(S.tipo=='recta'){
   const R=num('R')?num('R')*k:radio(xC)*2.2,h=radio(xC);
   const hx=R>=h?Math.sqrt(R*R-(R-h)*(R-h)):R;
@@ -2194,7 +2243,11 @@ function lateral(k){
   const curva=(fase,w,filtro)=>{let run=[],out='';const fin=()=>{if(run.length>1)out+=P(run,w);run=[]};
    for(let x=X+.05;x<=xC;x+=.2){const th=2*Math.PI*(x-X)/pasoH+fase,cae=Math.max(0,(x-(xC-pasoH*.12))/(pasoH*.12));
     if(Math.cos(th)>0&&(!filtro||filtro(x)))run.push([x,Y+radio(x)*(Math.sin(th)*(1-cae)+cae)]);else fin()}fin();return out};
-  [0,Math.PI].forEach(f=>{s+=curva(f,.3)+curva(f+.55,.18);[1.15,1.45].forEach(e=>s+=curva(f+e,.13,destEn))});
+  [0,Math.PI].forEach(f=>s+=curva(f,.3)+curva(f+.55,.18));
+  seg.forEach((z,i)=>{if(!S.dest[i])return;const b=Math.min(z[1],xC);
+   [-.84,-.62,.62,.84].forEach(fy=>{let ini=null,ult=null;const corta=()=>{if(ini!==null&&ult-ini>.5)s+=L(ini,Y+z[2]*fy,ult,Y+z[2]*fy,.15);ini=null};
+    for(let x=z[0];x<=b;x+=.15){const fase=((Math.asin(fy)-2*Math.PI*(x-X)/pasoH)%Math.PI+Math.PI)%Math.PI;
+     if(fase>.55){if(ini===null)ini=x;ult=x}else corta()}corta()})});
  }
  if(S.ref){const dy=num('DU')?Math.min(num('DU')*k/2,r[0]*.8):r[0]*.45;[-1,1].forEach(z=>s+=L(X+tip,Y+z*dy,xE,Y+z*dy,.13,'stroke-dasharray="1.5 1"'))}
  s+=L(X-5,Y,xE+4,Y,.1,'stroke-dasharray="6 1 1 1"');
@@ -2214,19 +2267,16 @@ function lateral(k){
  s+=DH('lm',xM,Y+rm,xE,Y+rm,base+fy,com(val('LM')),'LM');fy+=8;
  s+=DH('lt',X,Y,xE,Y+rm,base+fy,com(val('LT')),'LT');
  // ángulo de punta: arco por delante de la punta, sobre la prolongación de los filos
- const a2=num('AP')/2,ra=n==3?45:34,q=(t,r=ra)=>pol(X,Y,r,t),up=q(180+a2),dn=q(180-a2);
- let ap=L(X,Y,...q(180+a2,ra+3),.13)+L(X,Y,...q(180-a2,ra+3),.13);
- ap+=PA(`M${up}A${ra} ${ra} 0 0 0 ${dn}`,.13)+F(...up,180+a2+90)+F(...dn,180-a2-90);
- ap+=`<rect x="${X-ra-7}" y="${Y-3}" width="14" height="5" fill="#fff"/>`+TV(X-ra,Y+1,com(val('AP'))+'°','AP');
- if(S.geo.AP)ap+=FCF(X-ra-7.5,Y+3,'o',S.geo.AP);
- s+=G('ap',ap);
+ const a2=num('AP')/2,ra=n==3?45:34;
+ s+=DA('ap',[X,Y],180-a2,180+a2,ra,[X-ra,Y+1],com(val('AP'))+'°','AP',{fondo:1,fcf:S.geo.AP});
  if(prod){
-  for(let i=0;i<S.esc;i++){const x=seg[i][1],y=Y+r[i];s+=G('ae'+i,L(x,y,x+6,y+5,.13)+TV(x+10,y+7,com(val('AE'))+'°','AE'))}
-  if(num('R')&&S.tipo=='recta')s+=G('rr',L(xC-2,Y+radio(xC)*.55,xC+7,Y-4,.13)+F(xC-2,Y+radio(xC)*.55,132)+TV(xC+8,Y-4.6,'R'+com(val('R')),'R',{a:'start'}));
+  for(let i=0;i<S.esc;i++){const x=seg[i][1],y=Y+r[i];s+=LD('ae'+i,x,y,x+6,y+7+i*5,com(val('AE'))+'°','AE')}
+  if(num('R')&&S.tipo=='recta')s+=LD('rr',xC-2,Y+radio(xC)*.55,xC+7,Y-4,'R'+com(val('R')),'R');
  }
- if(ch)s+=G('ch',L(xE-ch/2,Y+rm-ch/2,xE+6,Y+rm+7,.13)+TV(xE+7,Y+rm+9,com(val('CH'))+' x 45°','CH',{a:'start'}));
+ if(ch)s+=LD('ch',xE-ch/2,Y+rm-ch/2,xE+6,Y+rm+8,com(val('CH'))+' x 45°','CH');
  // referencia A y conicidad
- const xa=(xM+xE)/2;if(Object.values(S.geo).some(Boolean)&&prod)s+=G('datum',`<path d="M${xa-1.5} ${Y-rm}h3l-1.5 -2.4z"/>`+L(xa,Y-rm-2.4,xa,Y-rm-6,.13)+C(xa,Y-rm-6,0)+`<rect x="${xa-2.5}" y="${Y-rm-11}" width="5" height="5" fill="none" stroke="#000" stroke-width=".13"/>`+T(xa,Y-rm-7.3,'A',3.2));
+ if(Object.values(S.geo).some(Boolean)&&prod){const o=O('datum'),xa=Math.min(Math.max((xM+xE)/2+o[0],xM+2),xE-2),yb=Math.min(Y-rm-6+o[1],Y-rm-4);
+  s+=GD('datum',`<path d="M${xa-1.5} ${Y-rm}h3l-1.5 -2.4z"/>`+L(xa,Y-rm-2.4,xa,yb,.13)+`<rect x="${xa-2.5}" y="${yb-5}" width="5" height="5" fill="none" stroke="#000" stroke-width=".13"/>`+T(xa,yb-1.3,'A',3.2))}
  if(val('CONIC')&&prod)s+=G('conic',T(X+tip+4,Y-rmax-12,com(val('CONIC')),3.2,'start'));
  if(S.ver_.seccion&&prod){const x=X+(xC-X)*.75,h=radio(x)+4;s+=G('corte',[-1,1].map(z=>L(x,Y+z*h,x,Y+z*(h+4),.7)+L(x,Y+z*(h+4),x+4,Y+z*(h+4),.13)+F(x+4,Y+z*(h+4),0)+T(x+3,Y+z*(h+4)+(z<0?-1:4),'A',3.5,'middle',1)).join(''))}
  (pts[hl]||[]).forEach(p=>s+=`<circle class="hl" cx="${p[0]}" cy="${p[1]}" r="1.3" fill="#c8102e"/>`);
@@ -2258,23 +2308,23 @@ function frontal(){
  const g=geometria(),cx=72,cy=146,R=21,k=2*R/g.ds[0];
  const sef=Math.min(Math.max(num('SEF')*k/2,1),R*.3);
  let s=C(cx,cy,R)+L(cx-R-4,cy,cx+R+4,cy,.1,'stroke-dasharray="6 1 1 1"')+L(cx,cy-R-4,cx,cy+R+4,.1,'stroke-dasharray="6 1 1 1"')+ranuras(cx,cy,R,g,sef);
- const lead=(a,r,tx,ty,t,key,anchor='start')=>{const p=pol(cx,cy,r,a);s+=L(p[0],p[1],tx,ty,.13)+F(p[0],p[1],Math.atan2(p[1]-ty,p[0]-tx)*180/Math.PI)+TV(anchor=='start'?tx+1:tx-1,ty+1,t,key,{a:anchor})};
- if(num('F1')){s+=PA(`M${pol(cx,cy,R-1.3,200)}A${R-1.3} ${R-1.3} 0 0 1 ${pol(cx,cy,R-1.3,262)}`,.18);lead(215,R-.6,cx-R-6,cy-R*.6,'Faja cil. '+com(val('F1')),'F1','end')}
+ const lead=(a,r,tx,ty,t,key)=>{s+=LD('v_'+key,...pol(cx,cy,r,a),tx,ty,t,key)};
+ if(num('F1')){s+=PA(`M${pol(cx,cy,R-1.3,200)}A${R-1.3} ${R-1.3} 0 0 1 ${pol(cx,cy,R-1.3,262)}`,.18);lead(215,R-.6,cx-R-6,cy-R*.6,'Faja cil. '+com(val('F1')),'F1')}
  if(num('F2')){s+=PA(`M${pol(cx,cy,R-1.9,20)}A${R-1.9} ${R-1.9} 0 0 1 ${pol(cx,cy,R-1.9,82)}`,.18);lead(35,R-.9,cx+R+5,cy+R*.75,'Faja cil. '+com(val('F2')),'F2')}
- if(num('N')){const rn=Math.min(num('N')*k/2,R*.6);s+=C(cx,cy,rn,.18,'stroke-dasharray="2 1"');lead(225,rn,cx-R-6,cy-R-1,'Ø'+com(val('N'))+' Núcleo','N','end')}
+ if(num('N')){const rn=Math.min(num('N')*k/2,R*.6);s+=C(cx,cy,rn,.18,'stroke-dasharray="2 1"');lead(225,rn,cx-R-6,cy-R-1,'Ø'+com(val('N'))+' Núcleo','N')}
  if(S.ver_.achique){
-  const a=angAch(),S0=[cx+sef,cy+1],ra=R+4,fin=pol(...S0,ra+3,a-90),v=pol(...S0,ra,-90),w=pol(...S0,ra,a-90);
-  if(num('ACA'))s+=L(...S0,S0[0],S0[1]-ra-3,.13)+L(...S0,...fin,.13)+PA(`M${v}A${ra} ${ra} 0 0 1 ${w}`,.13)+F(...v,180)+F(...w,a)+TV(w[0]+2,w[1]-1,com(val('ACA'))+'°','ACA',{a:'start'});
+  const a=angAch(),S0=[cx+sef,cy+1],ra=R+4,w=pol(...S0,ra,a-90);
+  if(num('ACA'))s+=DA('aca',S0,-90,a-90,ra,[w[0]+5,w[1]-1],com(val('ACA'))+'°','ACA');
   if(num('RF'))lead(-50,4.5,cx+R+6,cy-R*.5,'R'+com(val('RF')),'RF');
-  s+=C(cx,cy,6,.13,'stroke-dasharray="3 .8 .6 .8"');lead(180,6,cx-R-6,cy+2,'X','_x','end');
+  s+=C(cx,cy,6,.13,'stroke-dasharray="3 .8 .6 .8"');lead(180,6,cx-R-6,cy+2,'X','_x');
  }
- if(num('SEF')){s+=L(cx-sef,cy+R-3,cx-sef,cy+R+8,.13)+L(cx+sef,cy+R-3,cx+sef,cy+R+8,.13)+L(cx-sef-5,cy+R+6,cx+sef+5,cy+R+6,.13)+F(cx-sef,cy+R+6,0)+F(cx+sef,cy+R+6,180)+TV(cx+sef+6,cy+R+7,'Sep. filo '+com(val('SEF')),'SEF',{a:'start'})}
+ if(num('SEF'))s+=DH('sef',cx-sef,cy+R-3,cx+sef,cy+R-3,cy+R+6,'Sep. filo '+com(val('SEF')),'SEF');
  if(S.ref){const ang=num('ANG')||50,du=num('DU')?Math.min(num('DU')*k/2,R*.78):R*.55,da=Math.max(1,Math.min((num('DA')*k/2)||2,R*.18));
   const h=[pol(cx,cy,du,-90-ang),pol(cx,cy,du,90-ang)];
   h.forEach(p=>s+=C(p[0],p[1],da,.25)+L(p[0]-da-1,p[1],p[0]+da+1,p[1],.1)+L(p[0],p[1]-da-1,p[0],p[1]+da+1,.1));
-  if(num('DA'))s+=L(h[0][0],h[0][1],cx-R-6,cy+R*.55,.13)+F(h[0][0],h[0][1],Math.atan2(h[0][1]-cy-R*.55,h[0][0]-cx+R+6)*180/Math.PI)+TV(cx-R-7,cy+R*.55+1,'Ø'+com(val('DA'))+' (x2)','DA',{a:'end'});
-  if(num('DU'))s+=L(h[0][0],h[0][1],h[1][0],h[1][1],.13)+TV(cx-R-7,cy+R*.55+6,'Entre agujeros '+com(val('DU')),'DU',{a:'end'});
-  if(num('ANG'))s+=TV(cx-R-7,cy+R*.55+11,'Agujeros a '+com(val('ANG'))+'° del filo','ANG',{a:'end'});}
+  if(num('DA'))s+=LD('da',h[0][0],h[0][1],cx-R-6,cy+R*.55,'Ø'+com(val('DA'))+' (x2)','DA');
+  if(num('DU'))s+=L(h[0][0],h[0][1],h[1][0],h[1][1],.13)+LD('du',cx,cy,cx-R-7,cy+R*.55+6,'Entre agujeros '+com(val('DU')),'DU');
+  if(num('ANG'))s+=LD('ang',h[0][0],h[0][1],cx-R-7,cy+R*.55+11,'Agujeros a '+com(val('ANG'))+'° del filo','ANG');}
  return G('vf',s);
 }
 // ángulos de filo: la referencia es la prolongación del filo de punta
@@ -2285,8 +2335,8 @@ function pulir(){
  let rayas='';for(let i=-40;i<40;i+=1.6)rayas+=L(V[0]+i,V[1]+2,V[0]+i+32,V[1]-30,.1);
  let s=`<defs><clipPath id="cf"><path d="${perfil}"/></clipPath></defs><g clip-path="url(#cf)">${rayas}</g>`+PA(perfil,.25);
  s+=L(...V,...at(base,34),.18);
- const cota=(b,ang,r,k)=>{if(!num(k))return;const p=at(base,r),q=at(b,r);s+=L(...V,...at(b,r+2),.13)+PA(`M${p}A${r} ${r} 0 0 1 ${q}`,.13)+F(...p,base-90)+F(...q,b+90)+TV(p[0]-2,p[1],com(val(k))+'°',k,{a:'end'})};
- cota(b1,a1,22,'PA1');cota(b2,a2,30,'PA2');
+ const cota=(b,r,k)=>{if(!num(k))return;const p=at(base,r);s+=DA(k,V,base,b,r,[p[0]-2,p[1]],com(val(k))+'°',k,{a:'end'})};
+ cota(b1,22,'PA1');cota(b2,30,'PA2');
  if(num('PW'))s+=T(V[0]-9,V[1]-6,'Pulir',3.6,'end',1)+T(V[0]-9,V[1]-1.5,'Filo',3.6,'end',1)+TV(V[0]+7,V[1]+1,com(val('PW')),'PW',{a:'start'});
  return G('pulir',s);
 }
@@ -2297,14 +2347,14 @@ function achique(){ // detalle X
  const u=(()=>{const ox=h,oy=pa,b=ox*sn-oy*co;return -b+Math.sqrt(b*b-(ox*ox+oy*oy-R*R))})();
  const d=`M${x+h} ${y-tope}L${x+h} ${sy-rf}Q${x+h} ${sy} ${x+h+sn*rf} ${sy-co*rf}L${x+h+sn*u} ${sy-co*u}`;
  s+=[0,180].map(r=>`<g transform="rotate(${r} ${x} ${y})">${PA(d)}</g>`).join('');
- if(num('ACP'))s+=L(x-h,y-4,x-h,y-R-6,.13)+L(x+h,y-tope,x+h,y-R-6,.13)+L(x-h-5,y-R-4,x+h+5,y-R-4,.13)+F(x-h,y-R-4,0)+F(x+h,y-R-4,180)+TV(x-h-6,y-R-3,'Pasaje '+com(val('ACP')),'ACP',{a:'end'});
+ if(num('ACP'))s+=DH('acp',x-h,y-4,x+h,y-tope,y-R-4,'Pasaje '+com(val('ACP')),'ACP',true);
  if(num('ACN')){
   // cota perpendicular a las dos líneas del achique, prolongadas fuera del círculo
-  const n=[co,sn],dir=[sn,-co],S1=[x+h,y+pa],S2=[x-h,y-pa],D=19;
+  const n=[co,sn],dir=[sn,-co],S1=[x+h,y+pa],S2=[x-h,y-pa],o=O('acn'),D=19-(o[0]*dir[0]+o[1]*dir[1]),dn=o[0]*n[0]+o[1]*n[1];
   const pie=S=>{const t=-D-((S[0]-x)*dir[0]+(S[1]-y)*dir[1]);return [S[0]+dir[0]*t,S[1]+dir[1]*t]};
   let p=pie(S1),q=pie(S2);if((p[0]-q[0])*n[0]+(p[1]-q[1])*n[1]<0)[p,q]=[q,p];
   const ang=Math.atan2(n[1],n[0])*180/Math.PI,m=(v,t)=>[v[0]+n[0]*t,v[1]+n[1]*t];
-  s+=L(...S1,...m(pie(S1),0),.1)+L(...S2,...m(pie(S2),0),.1)+L(...m(q,-9),...m(p,5),.13)+F(...q,ang)+F(...p,ang+180)+TV(...m(q,-10),'Núcleo red. '+com(val('ACN')),'ACN',{a:'end'});
+  s+=GD('acn',L(...S1,...pie(S1),.1)+L(...S2,...pie(S2),.1)+L(...m(q,Math.min(-9,dn-9)),...m(p,Math.max(5,dn+9)),.13)+F(...q,ang)+F(...p,ang+180)+TV(...m(q,dn-10),'Núcleo red. '+com(val('ACN')),'ACN',{a:'end'}));
  }
  return G('achique',s);
 }
