@@ -2140,7 +2140,9 @@ function panel(){
    (S.ref?fila('DA','Ø agujeros de refrigeración')+fila('DU','Distancia entre agujeros')+fila('ANG','Ángulo de agujeros desde filo °'):''));
   h+=bloque('achique','Achique (vista frontal + detalle X)',fila('ACA','Ángulo de entrada del achique °')+fila('RF','Radio del achique')+fila('ACP','Pasaje del achique')+fila('ACN','Núcleo reducido'));
   h+=bloque('pulir','Ángulos de filo',fila('PA1','1º ángulo de filo °')+fila('PA2','2º ángulo de filo °')+fila('PW','Ancho a pulir (opcional)',{noinsp:1}));
-  for(let i=1;i<=S.esc;i++)h+=`<h4>Caída del escalón ${i} (detalle)</h4>`+fila(`E${i}A1`,'Ángulo de caída °')+fila(`E${i}A2`,'2º ángulo (opcional) °')+fila(`E${i}W`,'Ancho (opcional)',{noinsp:1});
+  if(S.esc){const n=[1,2].slice(0,S.esc);
+   h+='<h4>Caída de los escalones</h4><p class="nota">Cada escalón tiene su propia vista, alineada con su filo.</p>'+n.map(i=>fila(`E${i}A1`,`Caída del escalón ${i} °`)).join('');
+   h+=`<details ${n.some(i=>val(`E${i}A2`)||val(`E${i}W`))?'open':''}><summary>Segundo ángulo o ancho (opcional)</summary>${n.map(i=>fila(`E${i}A2`,`Escalón ${i}: 2º ángulo °`)+fila(`E${i}W`,`Escalón ${i}: ancho`,{noinsp:1})).join('')}</details>`;}
   h+=bloque('seccion','Sección A-A','<p class="nota">Usa el núcleo y la conicidad cargados en la vista frontal.</p>'+(S.ver_.frente?'':fila('N','Ø núcleo')+conicNucleo()));
   h+=bloque('abertura','Cuadro "Abertura de canal"',`<textarea data-k="ABER" placeholder="H:&#10;Paso:&#10;Ang. de hélice:&#10;Piedra:">${esc(S.v.ABER||'')}</textarea>`);
   h+='<h4>Notas fijas</h4>'+inp('CONIC','Conicidad','ej. Conic. 0,05% decrec.')+area('MODS','Modificaciones','una por línea:  fecha ; L.C. ; detalle');}
@@ -2274,7 +2276,7 @@ function lateral(k){
  if(!xf&&prod)fy+=7;
  s+=DH('lm',xM,Y+rm,xE,Y+rm,base+fy,com(val('LM')),'LM');fy+=8;
  s+=DH('lt',X,Y,xE,Y+rm,base+fy,com(val('LT')),'LT');
- AL={X,Y,yv:Math.min(150,Math.max(140,base+fy+30)),pasos:r.slice(0,-1).map((ri,i)=>({x:seg[i][1],r:ri,largo:g.Sm(i)*k,alto:r[i+1]-ri}))};
+ AL={X,Y,yd:base+fy,yv:Math.min(150,Math.max(140,base+fy+30)),pasos:r.slice(0,-1).map((ri,i)=>({x:seg[i][1],r:ri,largo:g.Sm(i)*k,alto:r[i+1]-ri}))};
  // ángulo de punta: arco por delante de la punta, sobre la prolongación de los filos
  const a2=num('AP')/2,ra=n==3?45:34;
  s+=DA('ap',[X,Y],180-a2,180+a2,ra,[X-ra,Y+1],com(val('AP'))+'°','AP',{fondo:1,fcf:S.geo.AP});
@@ -2367,9 +2369,10 @@ function pulir(){
 }
 // caída de cada escalón: el 1º abate hacia abajo y el 2º hacia arriba, cada uno sobre su filo
 function caida(i){
- const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2'),p=AL.pasos[i-1];if((!a1&&!a2)||!p)return '';
+ const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2')==a1?0:num(id+'A2'),p=AL.pasos[i-1];if((!a1&&!a2)||!p)return '';
  const abajo=i==1,m=abajo?1:-1,ang=Math.atan2(p.alto,p.largo)*180/Math.PI;
- const desde=[p.x,AL.Y+m*p.r],dist=(abajo?AL.yv+8-desde[1]:desde[1]-27)/Math.sin(rad_(ang));
+ const desde=[p.x,AL.Y+m*p.r],tope=desde[1]+(150-desde[0])*Math.tan(rad_(ang));
+ const dist=(abajo?Math.min(Math.max(tope,AL.yd+28),AL.yv+8)-desde[1]:desde[1]-27)/Math.sin(rad_(ang));
  const {V}=alineado('caida'+i,desde,m*ang,dist),ref=180+m*ang;
  let s=perfilFilo('c'+id,V,ref,m,Math.max(a1,a2),13)+cotaFilo(id+'A1',V,ref,m,a1,17)+cotaFilo(id+'A2',V,ref,m,a2,25);
  if(num(id+'W'))s+=LD(id+'w',...pol(...V,7,ref+m*Math.max(a1,a2)),V[0]+3,V[1]-m*7,'Ancho '+com(val(id+'W')),id+'W');
@@ -2497,10 +2500,11 @@ P_.addEventListener('input',e=>{
 P_.addEventListener('change',e=>{const d=e.target.dataset;
  if(d.i){S.insp[d.i]=e.target.checked;cambio()}
  if(d.v){S.ver_[d.v]=e.target.checked;e.target.closest('details').open=e.target.checked;if(d.v=='achique'&&e.target.checked){S.ver_.frente=true;panel()}cambio()}});
+P_.addEventListener('focusout',e=>{const n=e.relatedTarget;if(hl&&!(n&&P_.contains(n))){hl=null;render()}});
 P_.addEventListener('focusin',e=>{const f=e.target.closest('.fila'),n=f?f.dataset.hl:null;if(n!=hl){hl=n;render()}});
 let drag=null;
 $('sheet').addEventListener('pointerdown',e=>{const g=e.target.closest('.drag');if(!edit||!g)return;const id=hoja+g.dataset.id;
- drag={id,o:S.off[id]||[0,0],k:297/$('sheet').clientWidth,x:e.clientX,y:e.clientY,mov:false};e.preventDefault()});
+ hl=null;drag={id,o:S.off[id]||[0,0],k:297/$('sheet').clientWidth,x:e.clientX,y:e.clientY,mov:false};e.preventDefault()});
 addEventListener('pointermove',e=>{if(!drag)return;drag.mov=true;S.off[drag.id]=[drag.o[0]+(e.clientX-drag.x)*drag.k,drag.o[1]+(e.clientY-drag.y)*drag.k];render()});
 addEventListener('pointerup',()=>{if(drag&&drag.mov)cambio();drag=null});
 $('sheet').addEventListener('dblclick',e=>{const g=e.target.closest('.drag');if(!edit||!g||!g.dataset.id.startsWith('nota'))return;const i=+g.dataset.id.slice(4),t=prompt('Editar nota (vacío para borrar)',S.notas[i].t);
