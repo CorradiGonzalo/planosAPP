@@ -2074,11 +2074,15 @@ function faltantes(){
  if(S.tipo=='heli')f.push(['AH','Ángulo de hélice']);
  return f.filter(([k])=>!num(k));
 }
+// desde qué borde del ángulo del escalón 1 arranca el largo del 2 (por defecto, donde termina la cota del 1)
+const arribaL2=()=>{const v=S.ref_.L2[0];return v=='fin'||v=='ini'?v=='fin':S.ref_.L1[1]=='fin'};
 function geometria(){ // todo en mm reales
  const ds=diamKeys().map(num),Pm=ds[0]/2/tg(num('AP')/2);
  const Sm=i=>Math.max(0,(ds[i+1]-ds[i])/2/tg(Math.min(num('AE'),90)));
- const des=k=>S.ref_[k][0]=='esq'?Pm:0, has=(k,i)=>S.ref_[k][1]=='fin'?Sm(i):0;
- const ini=['L1','L2'].slice(0,S.esc).map((k,i)=>des(k)+num(k)-has(k,i));
+ // el escalón 1 se acota desde la punta; el 2, desde donde termina el 1
+ const has=(k,i)=>S.ref_[k][1]=='fin'?Sm(i):0, ini=[];
+ const des=k=>k=='L2'?ini[0]+(arribaL2()?Sm(0):0):S.ref_[k][0]=='esq'?Pm:0;
+ ['L1','L2'].slice(0,S.esc).forEach((k,i)=>ini.push(des(k)+num(k)-has(k,i)));
  return {ds,Pm,Sm,des,has,ini,LT:num('LT'),xM:num('LT')-num('LM'),xC:des('LC')+num('LC')};
 }
 function errores(){
@@ -2107,7 +2111,7 @@ function fila(k,t,o={}){
  h+=`<div class="tol ${o.fit?'con':''}">${o.fit?ti('f','ajuste'):''}${ti('s','tol. sup +')}${ti('i','tol. inf −')}</div>`;
  if(o.fit)h+=`<div class="nota" data-aj="${k}" style="margin:3px 0 0"></div>`;
  const sel=(i,ops)=>`<select data-r="${k}.${i}">${ops.map(([v,n])=>`<option value="${v}" ${S.ref_[k][i]==v?'selected':''}>${n}</option>`).join('')}</select>`;
- if(o.desde){h+=`<div class="ref">Desde ${sel(0,[['pun','Vértice de la punta'],['esq','Fin del ángulo de punta']])}`;
+ if(o.desde){h+=`<div class="ref">Desde ${k=='L2'?sel(0,[['ini','Abajo del ángulo del escalón 1'],['fin','Arriba del ángulo del escalón 1']]).replace(`value="${arribaL2()?'fin':'ini'}" `,`value="${arribaL2()?'fin':'ini'}" selected `):sel(0,[['pun','Vértice de la punta'],['esq','Fin del ángulo de punta']])}`;
   if(o.desde=='esc')h+=`Hasta ${sel(1,[['ini','Abajo del ángulo de escalón'],['fin','Arriba del ángulo de escalón']])}`;h+='</div>'}
  if(o.geo)h+=`<div class="ref">${o.geo} a A <input data-g="${k}" value="${esc(S.geo[k]||'')}" placeholder="no lleva"></div>`;
  if(!o.noinsp)h+=`<label class="chk"><input type="checkbox" data-i="${k}" ${S.insp[k]?'checked':''}>Cota de inspección (*)</label>`;
@@ -2262,7 +2266,7 @@ function lateral(k){
  if(n>1)s+=DV('dm',xE+11,Y,rm,xE,'Ø'+com(val('D3')),'D3');
  // largos
  const pts={},base=Y+rmax+8;let fy=0;
- ['L1','L2'].slice(0,S.esc).forEach((q,i)=>{const a=X+g.des(q)*k,b=X+(g.ini[i]+g.has(q,i))*k,ya=Y+(g.des(q)?r[0]:0),yb=Y+(g.has(q,i)?r[i+1]:r[i]);
+ ['L1','L2'].slice(0,S.esc).forEach((q,i)=>{const a=X+g.des(q)*k,b=X+(g.ini[i]+g.has(q,i))*k,ya=Y+(q=='L2'?r[arribaL2()?1:0]:g.des(q)?r[0]:0),yb=Y+(g.has(q,i)?r[i+1]:r[i]);
   pts[q]=[[a,ya],[b,yb]];s+=DH(q,a,ya,b,yb,base+fy,com(val(q)),q);fy+=7});
  if(prod){const a=X+g.des('LC')*k,ya=Y+(g.des('LC')?r[0]:0);pts.LC=[[a,ya],[xC,Y+radio(xC)]];s+=DH('lc',a,ya,xC,Y+radio(xC),base+fy,com(val('LC'))+' (Canal)','LC')}
  const xf=xM>(prod?xC:x0)+6;
