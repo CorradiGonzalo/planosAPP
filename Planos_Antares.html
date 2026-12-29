@@ -2133,6 +2133,7 @@ function panel(){
    (S.ref?fila('DA','Ø agujeros de refrigeración')+fila('DU','Distancia entre agujeros')+fila('ANG','Ángulo de agujeros desde filo °'):''));
   h+=bloque('achique','Achique (vista frontal + detalle X)',fila('ACA','Ángulo de entrada del achique °')+fila('RF','Radio del achique')+fila('ACP','Pasaje del achique')+fila('ACN','Núcleo reducido'));
   h+=bloque('pulir','Ángulos de filo',fila('PA1','1º ángulo de filo °')+fila('PA2','2º ángulo de filo °')+fila('PW','Ancho a pulir (opcional)',{noinsp:1}));
+  for(let i=1;i<=S.esc;i++)h+=`<h4>Caída del escalón ${i} (detalle)</h4>`+fila(`E${i}A1`,'Ángulo de caída °')+fila(`E${i}A2`,'2º ángulo (opcional) °')+fila(`E${i}W`,'Ancho (opcional)',{noinsp:1});
   h+=bloque('seccion','Sección A-A',inp('CN','Conicidad de núcleo','ej. 0,4%'));
   h+=bloque('abertura','Cuadro "Abertura de canal"',`<textarea data-k="ABER" placeholder="H:&#10;Paso:&#10;Ang. de hélice:&#10;Piedra:">${esc(S.v.ABER||'')}</textarea>`);
   h+='<h4>Notas fijas</h4>'+inp('CONIC','Conicidad','ej. Conic. 0,05% decrec.')+area('MODS','Modificaciones','una por línea:  fecha ; L.C. ; detalle');}
@@ -2340,6 +2341,20 @@ function pulir(){
  if(num('PW'))s+=T(V[0]-9,V[1]-6,'Pulir',3.6,'end',1)+T(V[0]-9,V[1]-1.5,'Filo',3.6,'end',1)+TV(V[0]+7,V[1]+1,com(val('PW')),'PW',{a:'start'});
  return G('pulir',s);
 }
+// ángulo de caída de cada escalón: se mide desde la vertical
+function caida(i){
+ const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2');if(!a1&&!a2)return '';
+ const V=[i==1?240:267,156],b=-90-Math.max(a1,a2),at=(ang,r)=>pol(...V,r,ang);
+ const perfil=`M${V}L${at(b,13)}Q${at(b-9,17)} ${at(b-14,12)}T${at(b-34,9)}Z`;
+ let rayas='';for(let j=-36;j<30;j+=1.6)rayas+=L(V[0]+j,V[1]+2,V[0]+j+26,V[1]-24,.1);
+ let s=`<defs><clipPath id="c${id}"><path d="${perfil}"/></clipPath></defs><g clip-path="url(#c${id})">${rayas}</g>`+PA(perfil,.25);
+ s+=L(...V,...at(-90,26),.18);
+ const cota=(a,r,k)=>{if(!a)return;const p=at(-90-a,r);s+=DA(k,V,-90-a,-90,r,[p[0]-2,p[1]],com(val(k))+'°',k,{a:'end'})};
+ cota(a1,17,id+'A1');cota(a2,25,id+'A2');
+ if(num(id+'W'))s+=LD(id+'w',...at(b,7),V[0]+2.5,V[1]-7,'Ancho '+com(val(id+'W')),id+'W');
+ s+=T(V[0]-4,V[1]+6,'Sección escalón '+i,2.7,'middle',1);
+ return GD('caida'+i,s).replace('<g class="drag" data-id="caida'+i+'">',`<g class="drag" data-id="caida${i}" transform="translate(${O('caida'+i)})">`);
+}
 function achique(){ // detalle X
  const x=206,y=138,R=14,a=angAch(),sn=Math.sin(rad_(a)),co=Math.cos(rad_(a)),h=2,pa=1.2,rf=3.5;
  let s=T(x+6,y+R+7,'Detalle X',3.8,'middle',1)+C(x,y,R,.15,'stroke-dasharray="5 1 1 1"')+L(x-R-2,y,x+R+2,y,.1)+L(x,y-R-2,x,y+R+2,.1);
@@ -2394,8 +2409,8 @@ function render(){
  let s=`<svg viewBox="0 0 297 210" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="297" height="210" fill="#fff"/>`+rotulo(k);
  if(listo){
   s+=lateral(k);
-  if(p){const v=S.ver_;if(v.frente)s+=frontal();if(v.pulir)s+=pulir();if(v.achique)s+=achique();if(v.seccion)s+=seccion();if(v.abertura)s+=abertura();
-   if(Object.values(S.insp).some(Boolean))s+=G('insp',T(252,157,'(*) COTAS DE INSPECCIÓN',4.2,'middle',1))}
+  if(p){const v=S.ver_;if(v.frente)s+=frontal();if(v.pulir)s+=pulir();for(let i=1;i<=S.esc;i++)s+=caida(i);if(v.achique)s+=achique();if(v.seccion)s+=seccion();if(v.abertura)s+=abertura();
+   if(Object.values(S.insp).some(Boolean))s+=G('insp',T(252,164,'(*) COTAS DE INSPECCIÓN',4.2,'middle',1))}
  }else{
   const m=falta.length?['Para dibujar faltan:',...falta.map(f=>f[1])]:['Revisá las medidas:',...err];
   s+=`<g fill="#8a939c">${m.map((t,i)=>T(148,55+i*6,t,i?3.8:4.6,'middle',!i)).join('')}</g>`;
