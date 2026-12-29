@@ -2142,7 +2142,7 @@ function panel(){
   h+=bloque('pulir','Ángulos de filo',fila('PA1','1º ángulo de filo °')+fila('PA2','2º ángulo de filo °')+fila('PW','Ancho a pulir (opcional)',{noinsp:1}));
   if(S.esc){const n=[1,2].slice(0,S.esc);
    h+='<h4>Caída de los escalones</h4><p class="nota">Cada escalón tiene su propia vista, alineada con su filo.</p>'+n.map(i=>fila(`E${i}A1`,`Caída del escalón ${i} °`)).join('');
-   h+=`<details ${n.some(i=>val(`E${i}A2`)||val(`E${i}W`))?'open':''}><summary>Segundo ángulo o ancho (opcional)</summary>${n.map(i=>fila(`E${i}A2`,`Escalón ${i}: 2º ángulo °`)+fila(`E${i}W`,`Escalón ${i}: ancho`,{noinsp:1})).join('')}</details>`;}
+  }
   h+=bloque('seccion','Sección A-A','<p class="nota">Usa el núcleo y la conicidad cargados en la vista frontal.</p>'+(S.ver_.frente?'':fila('N','Ø núcleo')+conicNucleo()));
   h+=bloque('abertura','Cuadro "Abertura de canal"',`<textarea data-k="ABER" placeholder="H:&#10;Paso:&#10;Ang. de hélice:&#10;Piedra:">${esc(S.v.ABER||'')}</textarea>`);
   h+='<h4>Notas fijas</h4>'+inp('CONIC','Conicidad','ej. Conic. 0,05% decrec.')+area('MODS','Modificaciones','una por línea:  fecha ; L.C. ; detalle');}
@@ -2369,15 +2369,12 @@ function pulir(){
 }
 // caída de cada escalón: el 1º abate hacia abajo y el 2º hacia arriba, cada uno sobre su filo
 function caida(i){
- const id='E'+i,a1=num(id+'A1'),a2=num(id+'A2')==a1?0:num(id+'A2'),p=AL.pasos[i-1];if((!a1&&!a2)||!p)return '';
+ const k='E'+i+'A1',a=num(k),p=AL.pasos[i-1];if(!a||!p)return '';
  const abajo=i==1,m=abajo?1:-1,ang=Math.atan2(p.alto,p.largo)*180/Math.PI;
  const desde=[p.x,AL.Y+m*p.r],tope=desde[1]+(150-desde[0])*Math.tan(rad_(ang));
  const dist=(abajo?Math.min(Math.max(tope,AL.yd+28),AL.yv+8)-desde[1]:desde[1]-27)/Math.sin(rad_(ang));
  const {V}=alineado('caida'+i,desde,m*ang,dist),ref=180+m*ang;
- let s=perfilFilo('c'+id,V,ref,m,Math.max(a1,a2),13)+cotaFilo(id+'A1',V,ref,m,a1,17)+cotaFilo(id+'A2',V,ref,m,a2,25);
- if(num(id+'W'))s+=LD(id+'w',...pol(...V,7,ref+m*Math.max(a1,a2)),V[0]+3,V[1]-m*7,'Ancho '+com(val(id+'W')),id+'W');
- s+=T(V[0]+2,V[1]+(abajo?6:-4),'Sección escalón '+i,2.7,'start',1);
- return GD('caida'+i,s);
+ return GD('caida'+i,perfilFilo('c'+k,V,ref,m,a,13)+cotaFilo(k,V,ref,m,a,19)+T(V[0]+2,V[1]+(abajo?6:-4),'Sección escalón '+i,2.7,'start',1));
 }
 function achique(){ // detalle X
  const x=206,y=138,R=14,a=angAch(),sn=Math.sin(rad_(a)),co=Math.cos(rad_(a)),h=2,pa=1.2,rf=3.5;
@@ -2450,6 +2447,8 @@ function render(){
 function cambio(){sucio=true;render();try{localStorage.setItem('planos-antares-borrador',JSON.stringify(S))}catch(e){}}
 function cargar(o){
  const b=nuevoPlano();S=Object.assign(b,o,{v:Object.assign({ESC:'auto'},o.v),ver_:Object.assign(b.ver_,o.ver_),ref_:Object.assign(nuevoPlano().ref_,o.ref_)});
+ if(S.esc==2&&S.v.E1A2&&!S.v.E2A1)S.v.E2A1=S.v.E1A2;
+ ['E1A2','E2A2','E1W','E2W'].forEach(k=>delete S.v[k]);
  paso=0;hl=null;panel();render();
 }
 const seguro=()=>!sucio||confirm('Hay cambios sin guardar. ¿Descartarlos?');
