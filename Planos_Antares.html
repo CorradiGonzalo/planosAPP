@@ -2094,6 +2094,9 @@ function errores(){
 }
 
 /* ---------- panel ---------- */
+const conicNucleo=()=>`<label>Conicidad del núcleo<select data-k="CNT">${[['','Con conicidad'],['no','Sin conicidad']].map(([v,t])=>`<option value="${v}" ${(S.v.CNT||'')==v?'selected':''}>${t}</option>`).join('')}</select></label>`+
+ inp('CN','Valor de la conicidad (si tiene)','ej. 0,4% decrec.')+`<label class="chk"><input type="checkbox" data-i="CN" ${S.insp.CN?'checked':''}>Conicidad de inspección (*)</label>`;
+const textoConic=()=>{if(S.v.CNT=='no')return 'Sin conic.';const v=com(val('CN')).trim().replace(/^conic(idad|\.)?\s*/i,'');return v?'Conic. '+v:''};
 const op=(t,on,a)=>`<button class="${on?'on':''}" data-a="${a}">${t}</button>`;
 const req=k=>faltantes().some(f=>f[0]==k)?'falta':'';
 const inp=(k,t,ph='')=>`<label>${t}<input data-k="${k}" class="${req(k)}" value="${esc(val(k))}" placeholder="${ph}"></label>`;
@@ -2129,12 +2132,12 @@ function panel(){
   if(S.tipo=='heli')h+=fila('AH','Ángulo de hélice °');}
  if(paso==4){
   h+='<p class="nota">Solo se dibuja lo que completes. Todo se puede arrastrar con "Retocar".</p>';
-  h+=bloque('frente','Vista frontal',fila('N','Ø núcleo')+fila('SEF','Separación de filo')+fila('F1','Faja cilíndrica 1')+fila('F2','Faja cilíndrica 2')+
+  h+=bloque('frente','Vista frontal',fila('N','Ø núcleo')+conicNucleo()+fila('SEF','Separación de filo')+fila('F1','Faja cilíndrica 1')+fila('F2','Faja cilíndrica 2')+
    (S.ref?fila('DA','Ø agujeros de refrigeración')+fila('DU','Distancia entre agujeros')+fila('ANG','Ángulo de agujeros desde filo °'):''));
   h+=bloque('achique','Achique (vista frontal + detalle X)',fila('ACA','Ángulo de entrada del achique °')+fila('RF','Radio del achique')+fila('ACP','Pasaje del achique')+fila('ACN','Núcleo reducido'));
   h+=bloque('pulir','Ángulos de filo',fila('PA1','1º ángulo de filo °')+fila('PA2','2º ángulo de filo °')+fila('PW','Ancho a pulir (opcional)',{noinsp:1}));
   for(let i=1;i<=S.esc;i++)h+=`<h4>Caída del escalón ${i} (detalle)</h4>`+fila(`E${i}A1`,'Ángulo de caída °')+fila(`E${i}A2`,'2º ángulo (opcional) °')+fila(`E${i}W`,'Ancho (opcional)',{noinsp:1});
-  h+=bloque('seccion','Sección A-A',inp('CN','Conicidad de núcleo','ej. 0,4%'));
+  h+=bloque('seccion','Sección A-A','<p class="nota">Usa el núcleo y la conicidad cargados en la vista frontal.</p>'+(S.ver_.frente?'':fila('N','Ø núcleo')+conicNucleo()));
   h+=bloque('abertura','Cuadro "Abertura de canal"',`<textarea data-k="ABER" placeholder="H:&#10;Paso:&#10;Ang. de hélice:&#10;Piedra:">${esc(S.v.ABER||'')}</textarea>`);
   h+='<h4>Notas fijas</h4>'+inp('CONIC','Conicidad','ej. Conic. 0,05% decrec.')+area('MODS','Modificaciones','una por línea:  fecha ; L.C. ; detalle');}
  if(paso==5){h+=[['NP','N° de plano'],['CLI','Cliente'],['CC','Cód. cliente'],['DESC','Descripción'],['MAT','Material'],['MMEC','A mecanizar'],['DIB','Dibujó'],['FECHA','Fecha'],['APR','Aprobó'],['FAPR','Fecha aprobó']].map(a=>inp(...a)).join('');
@@ -2313,7 +2316,9 @@ function frontal(){
  const lead=(a,r,tx,ty,t,key)=>{s+=LD('v_'+key,...pol(cx,cy,r,a),tx,ty,t,key)};
  if(num('F1')){s+=PA(`M${pol(cx,cy,R-1.3,200)}A${R-1.3} ${R-1.3} 0 0 1 ${pol(cx,cy,R-1.3,262)}`,.18);lead(215,R-.6,cx-R-6,cy-R*.6,'Faja cil. '+com(val('F1')),'F1')}
  if(num('F2')){s+=PA(`M${pol(cx,cy,R-1.9,20)}A${R-1.9} ${R-1.9} 0 0 1 ${pol(cx,cy,R-1.9,82)}`,.18);lead(35,R-.9,cx+R+5,cy+R*.75,'Faja cil. '+com(val('F2')),'F2')}
- if(num('N')){const rn=Math.min(num('N')*k/2,R*.6);s+=C(cx,cy,rn,.18,'stroke-dasharray="2 1"');lead(225,rn,cx-R-6,cy-R-1,'Ø'+com(val('N'))+' Núcleo','N')}
+ if(num('N')){const rn=Math.min(num('N')*k/2,R*.6);s+=C(cx,cy,rn,.18,'stroke-dasharray="2 1"');lead(225,rn,cx-R+3,cy-R-7,'Ø'+com(val('N'))+' Núcleo','N');
+  const c=textoConic(),o=O('v_N'),tx=cx-R+3+o[0],ty=cy-R-7+o[1],der=tx>=pol(cx,cy,rn,225)[0];
+  if(c)s=s.replace(/<\/g>$/,TV(tx+(der?1:-1),ty+5.5,c,'CN',{a:der?'start':'end'})+'</g>')}
  if(S.ver_.achique){
   const a=angAch(),S0=[cx+sef,cy+1],ra=R+4,w=pol(...S0,ra,a-90);
   if(num('ACA'))s+=DA('aca',S0,-90,a-90,ra,[w[0]+5,w[1]-1],com(val('ACA'))+'°','ACA');
@@ -2393,7 +2398,7 @@ function seccion(){
  [0,180].forEach(rot=>s+=`<g transform="rotate(${rot} ${cx} ${cy})"><path d="M${cx+sef} ${cy-Math.sqrt(R*R-sef*sef)}Q${cx-R*.15} ${cy-rn*1.6} ${cx+sef} ${cy-rn}Q${cx+R*.4} ${cy-R*.45} ${cx+R*.96} ${cy-R*.27}A${R} ${R} 0 0 0 ${cx+sef} ${cy-Math.sqrt(R*R-sef*sef)}Z" fill="#fff" stroke="#000" stroke-width=".3"/></g>`);
  s+=C(cx,cy,R)+C(cx,cy,rn,.18,'stroke-dasharray="2 1"')+T(cx,cy+R+6,'Sección A-A',3.5,'middle',1);
  if(num('N'))s+=T(cx,cy+R+11,'Ø'+com(val('N'))+' Núcleo',3);
- if(val('CN'))s+=T(cx,cy+R+15.5,'Conic. núcleo '+com(val('CN')),3);
+ if(textoConic())s+=T(cx,cy+R+15.5,textoConic(),3);
  return G('seccion',s);
 }
 function abertura(){
