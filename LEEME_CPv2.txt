@@ -1,0 +1,2 @@
+Configurador de Planos v2 (CPv2) - ANTARES SRL
+Carpeta de trabajo nueva, separada de SW_Estandar (pieza maestra, macros y plano SolidWorks).
